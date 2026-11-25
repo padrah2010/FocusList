@@ -1,0 +1,25 @@
+{# The profile banner: a wallpaper, the avatar, the title, and up to three pinned badges.
+   b comes from gamification.banner_view(). The wallpapers are drawn in game.css (.banner-<key>).
+   size is "lg" (profile, banner editor) or "row" (one line on the ranks page).
+   Import with: {% from "_banner.html" import banner_card %} #}
+{% from "_avatar.html" import figure %}
+
+{% macro banner_card(b, name, look, size="lg") -%}
+<div class="banner banner-{{ b.key }} banner-{{ size }} card-{{ b.rarity }}">
+  <span class="banner-shine" aria-hidden="true"></span>
+  <div class="banner-figure">{{ figure(look, "lg" if size == "lg" else "md") }}</div>
+  <div class="banner-id">
+    <span class="banner-title{% if b.title_rarity %} title-{{ b.title_rarity }}{% endif %}">{{ b.title }}</span>
+    <strong class="banner-name">{{ name }}</strong>
+    {% if caller is defined %}{{ caller() }}{% endif %}
+  </div>
+  {% if b.pins %}
+    <ul class="banner-pins" aria-label="Pinned badges">
+      {% for pin in b.pins %}
+        <li class="pin tier-{{ pin.tier }}" title="{{ pin.name }}: {{ pin.detail }}"><span aria-hidden="true">{{ pin.emoji }}</span><span class="sr-only">{{ pin.name }}</span></li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  {% if b.serial %}<span class="banner-serial" title="Limited drop, copy number {{ b.serial }}">#{{ b.serial }}</span>{% endif %}
+</div>
+{%- endmacro %}

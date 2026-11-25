@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf_field with context %}
+{% block title %}FocusList{% endblock %}
+{% block content %}
+<section class="card auth-card center">
+  <div class="empty-art" aria-hidden="true">{{ icon('x') }}</div>
+  <h1>Something went wrong</h1>
+  <p class="muted">{{ message }}</p>
+  <a class="button" href="{{ url_for('home') }}">Back to FocusList</a>
+</section>
+{% endblock %}

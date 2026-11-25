@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf_field with context %}
+{% block title %}Forgot your password · FocusList{% endblock %}
+{% block content %}
+<a class="guest-brand" href="{{ url_for('home') }}"><span class="brand-mark">{{ icon('check') }}</span> FocusList</a>
+<section class="card auth-card">
+  <h1>Forgot your password?</h1>
+  <p class="muted">Enter your account's email. We will send you a 6-digit code, then you can choose a new password.</p>
+  {% if not mail_ready %}<p class="note">Email codes are not set up yet, so this form cannot send a code. The person running the site needs to fill in the mail settings (see HOW_TO_RUN.md).</p>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="stack">
+    {{ csrf_field() }}
+    <label>Email
+      <input name="email" type="email" required maxlength="120" autocomplete="email" autofocus
+             placeholder="you@example.com" value="{{ request.form.get('email', '') }}">
+    </label>
+    <button class="button large" type="submit">Send my code {{ icon('arrow') }}</button>
+  </form>
+  <p class="fine">The email never arrives? Ask the person running the study. They can set a temporary password for you from the admin dashboard.</p>
+  <p class="auth-switch"><a href="{{ url_for('login') }}">Back to log in</a></p>
+</section>
+{% endblock %}

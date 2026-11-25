@@ -1,0 +1,126 @@
+{# Game design only: the banner studio. Choose a wallpaper, a title, and up to
+   three pinned badges. The banner shows on the profile and on the ranks page.
+   With JavaScript (game.js), hovering anything tries it on in the preview,
+   locked items included, and clicking an owned item equips and saves it.
+   Without JavaScript, the Save button sends the whole form. #}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf_field with context %}
+{% from "_banner.html" import banner_card %}
+{% block title %}Banner · FocusList{% endblock %}
+{% block content %}
+{% set owned_walls = editor.banners|selectattr("owned")|list|length %}
+{% set owned_titles = editor.titles|selectattr("owned")|list|length %}
+{% set pinned = editor.badges|selectattr("pinned")|list|length %}
+
+<section class="panel studio-head">
+  <div>
+    <p class="eyebrow">Profile banner</p>
+    <h1>Banner studio</h1>
+    <p class="muted">This is how other players see you on the ranks page. Point at anything below to try it on, then click to equip it. Locked items preview too, so you can see what you are working towards.</p>
+  </div>
+  <a class="button secondary small" href="{{ url_for('profile') }}">Done</a>
+</section>
+
+<div class="studio-stage" id="banner-preview"
+     data-key="{{ editor.banner.key }}" data-rarity="{{ editor.banner.rarity }}" data-name="{{ editor.banner.name }}"
+     data-title="{{ editor.banner.title }}" data-title-rarity="{{ editor.banner.title_rarity }}">
+  {{ banner_card(editor.banner, user.username, editor.look, "lg") }}
+  <p class="studio-status" aria-live="polite">
+    <span class="status-dot" aria-hidden="true"></span>
+    <span data-status>Equipped · {{ editor.banner.name }} wallpaper · {{ editor.banner.title }}</span>
+  </p>
+</div>
+
+<form method="post" class="banner-form">
+  {{ csrf_field() }}
+  <input type="hidden" name="pins_sent" value="1">
+
+  <nav class="studio-tabs" role="tablist" aria-label="Banner parts">
+    <button type="button" role="tab" data-studio-tab="walls" aria-selected="true">🖼️ Wallpapers <span class="studio-count">{{ owned_walls }}/{{ editor.banners|length }}</span></button>
+    <button type="button" role="tab" data-studio-tab="titles" aria-selected="false">🏷️ Titles <span class="studio-count">{{ owned_titles + 1 }}/{{ editor.titles|length + 1 }}</span></button>
+    <button type="button" role="tab" data-studio-tab="pins" aria-selected="false">📌 Badges <span class="studio-count">{{ pinned }}/{{ editor.max_pins }} pinned</span></button>
+  </nav>
+
+  <section class="panel studio-panel is-active" data-studio-panel="walls" aria-labelledby="walls-heading">
+    <h2 id="walls-heading" class="studio-panel-title">Wallpaper</h2>
+    <ul class="wall-grid">
+      {% for item in editor.banners %}
+        <li>
+          {% if item.owned %}
+            <label class="wall-tile card-{{ item.rarity }}" data-preview="banner" data-key="{{ item.key }}" data-rarity="{{ item.rarity }}" data-name="{{ item.name }}" data-owned="1">
+              <input type="radio" name="banner" value="{{ item.key }}" {% if editor.banner.key == item.key %}checked{% endif %} data-autosubmit>
+              <span class="wall-art banner-{{ item.key }}" aria-hidden="true"></span>
+              <span class="wall-equipped">{{ icon('check') }} Equipped</span>
+              <span class="wall-foot">
+                <span class="wall-name">{{ item.name }}{% if item.serial %} <span class="serial-chip">#{{ item.serial }}</span>{% endif %}</span>
+                <span class="rarity-tag">{{ item.rarity }}</span>
+              </span>
+            </label>
+          {% else %}
+            <button type="button" class="wall-tile card-{{ item.rarity }} is-locked" data-preview="banner" data-key="{{ item.key }}" data-rarity="{{ item.rarity }}" data-name="{{ item.name }}" data-how="{{ item.how }}">
+              <span class="wall-art banner-{{ item.key }}" aria-hidden="true"></span>
+              <span class="wall-lock">{{ icon('lock') }} {{ item.how }}</span>
+              <span class="wall-foot">
+                <span class="wall-name">{{ item.name }}</span>
+                <span class="rarity-tag">{{ item.rarity }}</span>
+              </span>
+            </button>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    <p class="fine">The rarest wallpapers come from the showcase crate and limited drops in the <a href="{{ url_for('collection') }}">collection</a>.</p>
+  </section>
+
+  <section class="panel studio-panel" data-studio-panel="titles" aria-labelledby="titles-heading">
+    <h2 id="titles-heading" class="studio-panel-title">Title</h2>
+    <ul class="title-grid">
+      <li>
+        <label class="title-tile" data-preview="title" data-name="{{ editor.level_title }}" data-rarity="" data-owned="1">
+          <input type="radio" name="title" value="" {% if not editor.current_title %}checked{% endif %} data-autosubmit>
+          <span class="title-chip">{{ editor.level_title }}</span>
+          <span class="title-note">Your level title</span>
+        </label>
+      </li>
+      {% for item in editor.titles %}
+        <li>
+          {% if item.owned %}
+            <label class="title-tile card-{{ item.rarity }}" data-preview="title" data-name="{{ item.name }}" data-rarity="{{ item.rarity }}" data-owned="1">
+              <input type="radio" name="title" value="{{ item.key }}" {% if editor.current_title == item.key %}checked{% endif %} data-autosubmit>
+              <span class="title-chip title-{{ item.rarity }}">{{ item.name }}</span>
+              <span class="title-note"><span class="rarity-tag">{{ item.rarity }}</span></span>
+            </label>
+          {% else %}
+            <button type="button" class="title-tile card-{{ item.rarity }} is-locked" data-preview="title" data-name="{{ item.name }}" data-rarity="{{ item.rarity }}" data-how="{{ item.how }}">
+              <span class="title-chip title-{{ item.rarity }}">{{ item.name }}</span>
+              <span class="title-note">{{ icon('lock') }} {{ item.how }}</span>
+            </button>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="panel studio-panel" data-studio-panel="pins" id="pins" aria-labelledby="pins-heading">
+    <h2 id="pins-heading" class="studio-panel-title">Pinned badges <span class="muted">up to {{ editor.max_pins }}</span></h2>
+    {% if editor.badges %}
+      <ul class="pin-grid" data-max-pins="{{ editor.max_pins }}">
+        {% for badge in editor.badges %}
+          <li>
+            <label class="pin-pick tier-{{ badge.tier }}" title="{{ badge.detail }}">
+              <input type="checkbox" name="pins" value="{{ badge.key }}" {% if badge.pinned %}checked{% endif %} data-autosubmit>
+              <span class="pin-emoji" aria-hidden="true">{{ badge.emoji }}</span>
+              <span class="pin-name">{{ badge.name }}</span>
+            </label>
+          </li>
+        {% endfor %}
+      </ul>
+      <p class="fine">Click a badge to pin it on your banner. Click it again to take it off. Earn more on your <a href="{{ url_for('profile') }}#badges">profile</a>.</p>
+    {% else %}
+      <p class="muted">You have no badges yet. Finish your first task to earn one, then pin it here.</p>
+    {% endif %}
+  </section>
+
+  <button class="button no-js-only" type="submit">Save banner</button>
+</form>
+{% endblock %}

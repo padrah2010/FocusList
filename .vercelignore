@@ -1,0 +1,13 @@
+# Files Vercel never needs. The same secrets and data rules as .gitignore.
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+instance/
+*.db
+__pycache__/
+student_docs/
+reference/
+.cursor/
+.vscode/

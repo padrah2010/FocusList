@@ -1,0 +1,42 @@
+{# The page where someone types the 6-digit code from their email.
+   purpose is "signup" (step 2 of making an account) or "reset" (new password). #}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf_field with context %}
+{% block title %}Check your email · FocusList{% endblock %}
+{% block content %}
+<a class="guest-brand" href="{{ url_for('home') }}"><span class="brand-mark">{{ icon('check') }}</span> FocusList</a>
+<section class="card auth-card">
+  {% if purpose == "signup" %}<p class="step-count">Step 2 of 3</p>{% endif %}
+  <h1>Check your email</h1>
+  <p class="muted">We sent a 6-digit code to <strong>{{ email }}</strong>. It works for 10 minutes. Look in the spam folder if it is not there.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="stack">
+    {{ csrf_field() }}
+    <label>Code
+      <input class="code-input" name="code" required inputmode="numeric" autocomplete="one-time-code"
+             pattern="[0-9 ]{6,7}" maxlength="7" placeholder="123456" spellcheck="false" autofocus>
+    </label>
+    {% if purpose == "reset" %}
+      <label>New password
+        <span class="password-field">
+          <input name="password" type="password" required minlength="6" autocomplete="new-password">
+          <button type="button" class="icon-button reveal" title="Show password">{{ icon('eye') }}<span class="sr-only">Show password</span></button>
+        </span>
+        <span class="hint">At least 6 characters.</span>
+      </label>
+      <label>New password again
+        <input name="confirm" type="password" required minlength="6" autocomplete="new-password">
+      </label>
+      <button class="button large" type="submit">Change password and log in</button>
+    {% else %}
+      <button class="button large" type="submit">Check code {{ icon('arrow') }}</button>
+    {% endif %}
+  </form>
+  <form method="post" action="{{ url_for('resend_code') }}" class="resend-form">
+    {{ csrf_field() }}
+    <input type="hidden" name="purpose" value="{{ purpose }}">
+    <span class="muted">No email?</span> <button class="link-button" type="submit">Send a new code</button>
+  </form>
+  <p class="auth-switch"><a href="{{ url_for('signup' if purpose == 'signup' else 'forgot') }}">Use a different email</a></p>
+</section>
+{% endblock %}

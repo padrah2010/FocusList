@@ -1,0 +1,4 @@
+Flask>=3.0,<4
+tzdata>=2024.1
+# Only used when DATABASE_URL points at Supabase (or another PostgreSQL).
+psycopg[binary]>=3.2,<4

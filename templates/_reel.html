@@ -1,0 +1,66 @@
+{# A crate that was just opened, played like a case opening in a shooter game.
+   With JavaScript (game.js), the section fills the screen: the strip of prizes
+   spins past the marker and slows onto one tile, the crate drops in, shakes,
+   and bursts open, then the prize appears. Continue shrinks it back into the page.
+   Without JavaScript, or with reduced motion, only the prize card shows.
+   reveal comes from app._take_reveal(). #}
+{% from "_avatar.html" import figure %}
+{% if reveal %}
+{% set prize = reveal['item'] %}
+<section class="panel box-reveal rarity-{{ reveal.rarity }}" data-reveal="{{ reveal.rarity }}" aria-labelledby="reveal-heading">
+  <div class="opening" data-case data-win="{{ reveal.win_index }}" aria-hidden="true">
+    <p class="opening-label">Opening <strong>{{ reveal.crate_name }}</strong></p>
+    <div class="case-window">
+      <span class="case-marker"></span>
+      <ul class="case-strip">
+        {% for tile in reveal.reel %}
+          <li class="case-tile rarity-{{ tile.rarity }}">
+            {% if tile.kind == "banner" %}<span class="case-art case-banner banner-{{ tile.key }}"></span>
+            {% elif tile.kind == "title" %}<span class="case-art case-title">{{ tile.name }}</span>
+            {% else %}<span class="case-art">{{ tile.emoji }}</span>{% endif %}
+            <span class="case-name">{{ tile.name }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="crate-stage">
+      <span class="crate-flash"></span>
+      <div class="crate">
+        <span class="crate-lid"></span>
+        <span class="crate-body"><span class="crate-lock">?</span></span>
+      </div>
+    </div>
+    <button type="button" class="button ghost small case-skip">Skip</button>
+  </div>
+
+  <div class="reveal-prize">
+    <div class="reveal-art">
+      <span class="reveal-rays" aria-hidden="true"></span>
+      {% if prize.kind == "gear" %}
+        <div class="reveal-figure">{{ figure(reveal.look, "lg") }}</div>
+      {% elif prize.kind == "banner" %}
+        <div class="reveal-banner banner-{{ prize.key }}" aria-hidden="true"></div>
+      {% else %}
+        <div class="reveal-title"><span class="title-chip title-{{ prize.rarity }}">{{ prize.name }}</span></div>
+      {% endif %}
+    </div>
+    <p class="rarity-tag">{{ reveal.rarity|capitalize }}{% if prize.kind != "gear" %} {{ prize.kind }}{% endif %}</p>
+    <h2 id="reveal-heading">{% if prize.kind == "gear" %}{{ prize.emoji }} {% endif %}{{ prize.name }}</h2>
+    {% if prize.duplicate %}
+      <p class="muted">You already had this one, so <strong class="refund">+{{ reveal.refund }} 🪙</strong> came back to you.</p>
+    {% elif prize.kind == "gear" %}
+      <p class="muted">Your avatar is wearing it now. It adds {% if prize.task %}+{{ prize.task }} 🪙 per task{% endif %}{% if prize.task and prize.quest %} and {% endif %}{% if prize.quest %}+{{ prize.quest }} 🪙 per quest{% endif %}.</p>
+    {% else %}
+      <p class="muted">It is in your collection now. Put it on your banner for everyone on the ranks page to see.</p>
+    {% endif %}
+    <div class="reveal-actions">
+      {% if prize.kind == "gear" %}
+        <a class="button secondary" href="{{ url_for('avatar') }}">See it on your avatar</a>
+      {% elif not prize.duplicate %}
+        <a class="button secondary" href="{{ url_for('banner') }}">Put it on your banner</a>
+      {% endif %}
+      <button type="button" class="button case-close">Continue</button>
+    </div>
+  </div>
+</section>
+{% endif %}

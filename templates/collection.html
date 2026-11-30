@@ -1,0 +1,188 @@
+{# Game design only: the card collection. Every banner wallpaper, title, and rare
+   skin is a numbered trading card with a rarity. Owned cards can be equipped on
+   the profile banner. Limited drops have a fixed number of copies on the whole
+   site, numbered #1, #2, ... and gone for good once claimed. #}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf_field with context %}
+{% from "_avatar.html" import figure %}
+{% block title %}Collection · FocusList{% endblock %}
+
+{% macro trading_card(card) -%}
+<div class="tcard card-{{ card.rarity }}{% if card.owned %} is-owned{% else %} is-missing{% endif %}{% if card.unlock == 'soon' %} is-soon{% endif %}">
+  <div class="tcard-inner">
+    <header class="tcard-top">
+      <span class="tcard-name">{% if card.unlock == 'soon' %}???{% else %}{{ card.name }}{% endif %}</span>
+      <span class="tcard-mark" title="{{ card.rarity_name }}">{{ card.mark }}</span>
+    </header>
+    <div class="tcard-art">
+      {% if card.unlock == 'soon' %}<span class="tcard-mystery" aria-hidden="true">?</span>
+      {% elif card.kind == 'banner' %}<span class="tcard-banner banner-{{ card.key }}" aria-hidden="true"></span>
+      {% elif card.kind == 'title' %}<span class="title-chip title-{{ card.rarity }}">{{ card.name }}</span>
+      {% elif card.preview %}{{ figure(card.preview, "card") }}{% endif %}
+      {% if not card.owned and card.unlock not in ('soon', 'drop') %}<span class="tcard-lock">{{ icon('lock') }}</span>{% endif %}
+    </div>
+    <p class="tcard-type">{{ card.rarity_name }} {{ card.kind }}</p>
+    <footer class="tcard-foot">
+      <span>No. {{ "%03d"|format(card.number) }}</span>
+      <span>{% if card.owned %}{{ icon('check') }} Owned{% elif card.unlock == 'soon' %}Sealed{% else %}{{ card.how }}{% endif %}</span>
+    </footer>
+  </div>
+  {% if card.serial %}<span class="tcard-serial" title="Your numbered copy">#{{ card.serial }}{% if card.supply %}/{{ card.supply }}{% endif %}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro card_action(card) -%}
+  {% if card.owned and card.kind in ("banner", "title") %}
+    {% set worn = (card.kind == "banner" and user.banner_key == card.key) or (card.kind == "title" and user.title_key == card.key) %}
+    {% if worn %}
+      <span class="tcard-worn">{{ icon('check') }} On your banner</span>
+    {% else %}
+      <form method="post" action="{{ url_for('banner') }}">
+        {{ csrf_field() }}
+        <input type="hidden" name="{{ card.kind }}" value="{{ card.key }}">
+        <input type="hidden" name="back" value="collection">
+        <button class="button secondary small" type="submit">Equip</button>
+      </form>
+    {% endif %}
+  {% elif card.unlock == "shop" and not card.owned %}
+    <form method="post">
+      {{ csrf_field() }}
+      <input type="hidden" name="action" value="buy">
+      <input type="hidden" name="key" value="{{ card.key }}">
+      <button class="button small" type="submit" {% if user.coins < card.cost %}disabled{% endif %}>Buy · {{ card.cost }} 🪙</button>
+    </form>
+  {% endif %}
+{%- endmacro %}
+
+{% block content %}
+{% set binder = collection.cards|rejectattr("unlock", "in", ["drop", "soon"])|list %}
+{% set percent = (100 * collection.owned / collection.total)|round|int if collection.total else 0 %}
+
+<section class="panel collection-hero">
+  <div class="collection-intro">
+    <p class="eyebrow">Collection</p>
+    <h1>Card collection</h1>
+    <p class="muted">Every banner wallpaper, title, and rare skin in FocusList is a numbered card. Collect them, then equip them on your <a href="{{ url_for('banner') }}">profile banner</a> so other players see them on the ranks page.</p>
+    <nav class="segmented shop-tabs" aria-label="Shop sections">
+      <a href="{{ url_for('shop') }}">{{ icon('shop') }} Shop</a>
+      <a href="{{ url_for('collection') }}" aria-current="page">🃏 Collection</a>
+    </nav>
+  </div>
+  <div class="collection-progress">
+    <div class="progress-ring" style="--p: {{ percent }}" role="img" aria-label="{{ collection.owned }} of {{ collection.total }} cards collected">
+      <span><strong>{{ collection.owned }}</strong>/{{ collection.total }}</span>
+    </div>
+    <span class="muted">cards collected</span>
+    <span class="wallet-coins"><span aria-hidden="true">🪙</span> <strong data-count="coins">{{ user.coins }}</strong></span>
+  </div>
+  <ul class="how-to-get" aria-label="Ways to get cards">
+    <li><span aria-hidden="true">⭐</span><strong>Level up</strong><span>Some cards unlock at a level</span></li>
+    <li><span aria-hidden="true">🏅</span><strong>Earn badges</strong><span>Badges unlock matching titles</span></li>
+    <li><span aria-hidden="true">🪙</span><strong>Buy with coins</strong><span>A few are for sale below</span></li>
+    <li><span aria-hidden="true">💼</span><strong>Open crates</strong><span>Crate-only cards, any rarity</span></li>
+    <li><span aria-hidden="true">🔥</span><strong>Claim drops</strong><span>Numbered, only a few exist</span></li>
+  </ul>
+</section>
+
+{% include "_reel.html" %}
+
+<section class="panel box-card showcase-card" id="showcase" aria-labelledby="showcase-heading">
+  <div class="crate crate-mini rarity-legendary" aria-hidden="true">
+    <span class="crate-lid"></span>
+    <span class="crate-body"><span class="crate-lock">?</span></span>
+  </div>
+  <div class="box-text">
+    <p class="eyebrow">Crate</p>
+    <h2 id="showcase-heading">Showcase crate</h2>
+    <p class="muted">One random banner or title card you cannot get any other way. A duplicate gives {{ collection.refund }} 🪙 back.</p>
+    <ul class="odds" aria-label="Chances">
+      {% for row in collection.showcase_odds %}<li class="rarity-{{ row.key }}"><span class="rarity-tag">{{ row.name }}</span> {{ row.weight }}%</li>{% endfor %}
+    </ul>
+  </div>
+  <div class="shop-buy">
+    {% set short = collection.showcase.cost - user.coins %}
+    <form method="post">
+      {{ csrf_field() }}
+      <input type="hidden" name="action" value="open">
+      <button class="button large" type="submit" {% if short > 0 %}disabled{% endif %}>Open · {{ collection.showcase.cost }} 🪙</button>
+    </form>
+    {% if short > 0 %}<span class="fine">{{ short }} more coins needed</span>{% endif %}
+  </div>
+</section>
+
+<section class="drops" id="drops" aria-labelledby="drops-heading">
+  <p class="eyebrow">Limited drops</p>
+  <h2 id="drops-heading">Only a handful exist</h2>
+  <p class="muted">Each drop has a fixed number of copies for the whole site. Claim one and its number is yours forever. When every copy is gone, nobody else can get it.</p>
+  <ul class="drop-grid">
+    {% for card in collection.drops %}
+      {% set taken = card.supply - card.left %}
+      <li class="drop card-{{ card.rarity }}{% if card.left == 0 %} is-sold-out{% endif %}">
+        {{ trading_card(card) }}
+        <div class="drop-info">
+          <p class="drop-supply">
+            {% if card.left == 0 %}<strong>Sold out</strong>{% else %}<strong>{{ card.left }}</strong> of {{ card.supply }} left{% endif %}
+          </p>
+          <div class="drop-meter" aria-hidden="true"><span style="width: {{ (100 * taken / card.supply)|round|int }}%"></span></div>
+          <ol class="drop-copies" aria-label="Copies">
+            {% for n in range(1, card.supply + 1) %}
+              {% set holder = card.holders|selectattr("serial", "equalto", n)|first %}
+              <li class="copy{% if holder %} taken{% endif %}" title="{% if holder %}#{{ n }} held by {{ holder.username }}{% else %}#{{ n }} unclaimed{% endif %}"><span>#{{ n }}</span>{% if holder %} {{ holder.username }}{% else %}<span class="sr-only"> unclaimed</span>{% endif %}</li>
+            {% endfor %}
+          </ol>
+          {% if card.owned %}
+            <span class="owned-label">{{ icon('check') }} You hold #{{ card.serial }}</span>
+          {% elif card.left > 0 %}
+            <form method="post" data-confirm="Spend {{ card.cost }} coins to claim copy #{{ taken + 1 }} of {{ card.name }}? Limited drops cannot be refunded." data-confirm-title="Claim {{ card.name }}?" data-confirm-ok="Claim it">
+              {{ csrf_field() }}
+              <input type="hidden" name="action" value="claim">
+              <input type="hidden" name="key" value="{{ card.key }}">
+              <button class="button" type="submit" {% if user.coins < card.cost %}disabled{% endif %}>Claim #{{ taken + 1 }} · {{ card.cost }} 🪙</button>
+            </form>
+            {% if user.coins < card.cost %}<span class="fine">{{ card.cost - user.coins }} more coins needed</span>{% endif %}
+          {% endif %}
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="panel binder" id="binder" aria-labelledby="binder-heading">
+  <div class="section-head">
+    <div>
+      <h2 id="binder-heading">Your binder</h2>
+      <p class="muted">Bright cards are yours. Dim cards say how to unlock them.</p>
+    </div>
+    <div class="chip-filter" role="group" aria-label="Show">
+      <button type="button" data-filter="all" aria-pressed="true">All <span>{{ binder|length }}</span></button>
+      <button type="button" data-filter="owned" aria-pressed="false">Owned <span>{{ binder|selectattr("owned")|list|length }}</span></button>
+      <button type="button" data-filter="missing" aria-pressed="false">Not yet <span>{{ binder|rejectattr("owned")|list|length }}</span></button>
+      <button type="button" data-filter="banner" aria-pressed="false">Banners <span>{{ binder|selectattr("kind", "equalto", "banner")|list|length }}</span></button>
+      <button type="button" data-filter="title" aria-pressed="false">Titles <span>{{ binder|selectattr("kind", "equalto", "title")|list|length }}</span></button>
+    </div>
+  </div>
+  <ul class="card-grid" data-filter-list>
+    {% for card in binder %}
+      <li class="card-slot" data-kind="{{ card.kind }}" data-owned="{{ 'owned' if card.owned else 'missing' }}">
+        {{ trading_card(card) }}
+        <div class="card-action">{{ card_action(card) }}</div>
+      </li>
+    {% endfor %}
+  </ul>
+  <p class="filter-empty muted" hidden>No cards here yet.</p>
+</section>
+
+<section class="panel new-drops" aria-labelledby="soon-heading">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">New drops · coming soon</p>
+      <h2 id="soon-heading">Something is on the way</h2>
+      <p class="muted">The next limited drops are sealed until release. When they land, the first players to claim them get the lowest numbers.</p>
+    </div>
+  </div>
+  <ul class="card-grid">
+    {% for card in collection.soon %}<li class="card-slot">{{ trading_card(card) }}</li>{% endfor %}
+  </ul>
+</section>
+<p class="fine">Coins are only earned by finishing tasks and quests. Nothing here costs real money.</p>
+{% endblock %}

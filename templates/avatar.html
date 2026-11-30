@@ -1,0 +1,80 @@
+{# Game design only: the wardrobe. Pick a skin, wear one item per slot, and choose a theme.
+   Every tile shows your own character wearing that item. Hovering a tile
+   tries it on the big character (game.js). #}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf_field with context %}
+{% from "_avatar.html" import figure %}
+{% block title %}Avatar · FocusList{% endblock %}
+{% block content %}
+<div class="wardrobe">
+  <aside class="panel wardrobe-stage">
+    <div class="locker-stage" id="try-on">{{ figure(locker.look, "xl") }}</div>
+    <p class="eyebrow">Your avatar</p>
+    <h1>{{ user.username }}</h1>
+    <p class="perk-total"><strong>+{{ locker.bonus.task }} 🪙</strong> per task · <strong>+{{ locker.bonus.quest }} 🪙</strong> per quest</p>
+    <p class="fine">Hover any item to try it on. Gear pays extra coins while you wear it, and other players see your look on the <a href="{{ url_for('leaderboard') }}">leaderboard</a>.</p>
+    <a class="button small" href="{{ url_for('shop') }}">{{ icon('gift') }} Get more gear</a>
+  </aside>
+
+  <div class="wardrobe-items">
+    <section class="panel">
+      <h2>Skin</h2>
+      <form method="post" class="avatar-picker">
+        {{ csrf_field() }}
+        <input type="hidden" name="action" value="avatar">
+        {% for skin in locker.skins %}
+          <label class="pick try{% if skin.locked %} is-locked{% endif %}" title="{% if skin.locked %}Unlocks at level {{ skin.level }}{% else %}{{ skin.name }}{% endif %}">
+            <input type="radio" name="avatar_id" value="{{ skin.id }}" {% if skin.current %}checked{% endif %} {% if skin.locked %}disabled{% endif %} data-autosubmit>
+            {{ figure(skin.preview, "pick") }}
+            <span class="pick-name">{% if skin.locked %}{{ icon('lock') }} Lv {{ skin.level }}{% else %}{{ skin.name }}{% endif %}</span>
+          </label>
+        {% endfor %}
+        <button class="button small no-js-only" type="submit">Save skin</button>
+      </form>
+    </section>
+
+    {% for slot in locker.slots %}
+      {% set owned_count = slot["items"]|selectattr("owned")|list|length %}
+      <section class="panel">
+        <h2>{{ slot.name }} <span class="muted">{{ owned_count }}/{{ slot["items"]|length }} collected</span></h2>
+        <form method="post" class="avatar-picker">
+          {{ csrf_field() }}
+          <input type="hidden" name="action" value="wear">
+          <input type="hidden" name="slot" value="{{ slot.key }}">
+          <label class="pick try">
+            <input type="radio" name="key" value="" {% if not slot.worn %}checked{% endif %} data-autosubmit>
+            {{ figure(slot.bare, "pick") }}
+            <span class="pick-name">None</span>
+          </label>
+          {% for item in slot["items"] %}
+            <label class="pick try rarity-{{ item.rarity }}{% if not item.owned %} is-locked{% endif %}"
+                   title="{{ item.name }} · {{ item.rarity|capitalize }} · {{ item.perk }}{% if not item.owned %} · {% if item.cost is none %}mystery box only{% else %}{{ item.cost }} coins in the shop{% endif %}{% endif %}">
+              <input type="radio" name="key" value="{{ item.key }}" {% if slot.worn and slot.worn.key == item.key %}checked{% endif %} {% if not item.owned %}disabled{% endif %} data-autosubmit>
+              {{ figure(item.preview, "pick") }}
+              <span class="pick-name">{{ item.name }}</span>
+              <span class="pick-perk">{% if item.owned %}{{ item.perk }}{% elif item.cost is none %}🎁 box only{% else %}{{ icon('lock') }} {{ item.cost }} 🪙{% endif %}</span>
+            </label>
+          {% endfor %}
+          <button class="button small no-js-only" type="submit">Wear</button>
+        </form>
+      </section>
+    {% endfor %}
+
+    <section class="panel">
+      <h2>Theme</h2>
+      <form method="post" class="avatar-picker">
+        {{ csrf_field() }}
+        <input type="hidden" name="action" value="theme">
+        {% for entry in locker.themes %}
+          <label class="pick theme-pick swatch-{{ entry.key }}{% if not entry.owned %} is-locked{% endif %}" title="{{ entry.name }}{% if not entry.owned %} · {{ entry.cost }} coins in the shop{% endif %}">
+            <input type="radio" name="theme" value="{{ entry.key }}" {% if locker.current_theme == entry.key %}checked{% endif %} {% if not entry.owned %}disabled{% endif %} data-autosubmit>
+            <span class="pick-face" aria-hidden="true">{{ entry.emoji }}</span>
+            <span class="pick-name">{{ entry.name }}</span>
+          </label>
+        {% endfor %}
+        <button class="button small no-js-only" type="submit">Use theme</button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

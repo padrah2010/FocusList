@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf_field with context %}
+{% from "_avatar.html" import figure %}
+{% block title %}Shop · FocusList{% endblock %}
+
+{% macro buy_button(item) %}
+  {% set short = item.cost - user.coins %}
+  {% if item.owned %}
+    <span class="owned-label">{{ icon('check') }} Owned</span>
+  {% elif item.running %}
+    <span class="owned-label">{{ icon('check') }} Running today</span>
+  {% elif item.locked %}
+    <span class="locked-label">{{ icon('lock') }} Unlocks at level {{ item.level }}</span>
+  {% else %}
+    <form method="post">
+      {{ csrf_field() }}
+      <input type="hidden" name="item_key" value="{{ item.key }}">
+      <button class="button" type="submit" {% if short > 0 %}disabled{% endif %}>Buy · {{ item.cost }} 🪙</button>
+    </form>
+    {% if short > 0 %}<span class="fine">{{ short }} more coins needed</span>{% endif %}
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+<section class="panel shop-head">
+  <div>
+    <p class="eyebrow">Shop</p>
+    <h1>Spend your coins</h1>
+    <p class="muted">{{ hud.task_coins }} 🪙 for every finished task and {{ hud.quest_rewards|join("/") }} 🪙 for easy/medium/hard daily quests right now. Gear on your avatar raises both.</p>
+    <nav class="segmented shop-tabs" aria-label="Shop sections">
+      <a href="{{ url_for('shop') }}" aria-current="page">{{ icon('shop') }} Shop</a>
+      <a href="{{ url_for('collection') }}">🃏 Collection</a>
+    </nav>
+  </div>
+  <div class="wallet">
+    <span class="wallet-coins"><span aria-hidden="true">🪙</span> <strong data-count="coins">{{ user.coins }}</strong></span>
+    <span class="muted">🧊 {{ user.streak_freeze_count }} freeze{% if user.streak_freeze_count != 1 %}s{% endif %}</span>
+  </div>
+</section>
+
+{% include "_reel.html" %}
+
+<section class="panel box-card" aria-labelledby="box-heading">
+  <div class="crate crate-mini rarity-epic" aria-hidden="true">
+    <span class="crate-lid"></span>
+    <span class="crate-body"><span class="crate-lock">?</span></span>
+  </div>
+  <div class="box-text">
+    <p class="eyebrow">Featured</p>
+    <h2 id="box-heading">Mystery box</h2>
+    <p class="muted">One random piece of gear. Legendary items only come out of a box. A duplicate gives {{ shop.refund }} 🪙 back. Want a banner or a title instead? Try the <a href="{{ url_for('collection') }}#showcase">showcase crate</a>.</p>
+    <ul class="odds" aria-label="Chances">
+      {% for row in shop.odds %}<li class="rarity-{{ row.key }}"><span class="rarity-tag">{{ row.name }}</span> {{ row.weight }}%</li>{% endfor %}
+    </ul>
+  </div>
+  <div class="shop-buy">
+    {% set short = shop.box.cost - user.coins %}
+    <form method="post">
+      {{ csrf_field() }}
+      <input type="hidden" name="item_key" value="{{ shop.box.key }}">
+      <button class="button large" type="submit" {% if short > 0 %}disabled{% endif %}>Open · {{ shop.box.cost }} 🪙</button>
+    </form>
+    {% if short > 0 %}<span class="fine">{{ short }} more coins needed</span>{% endif %}
+  </div>
+</section>
+
+<h2 id="powerups">Power-ups</h2>
+<ul class="shop-grid">
+  {% for item in shop.powerups %}
+    <li class="shop-card is-power">
+      <span class="shop-emoji" aria-hidden="true">{{ item.emoji }}</span>
+      <h3>{{ item.name }}</h3>
+      <p class="shop-kind">Power-up</p>
+      <p class="fine">{{ item.detail }}</p>
+      <div class="shop-buy">{{ buy_button(item) }}</div>
+    </li>
+  {% endfor %}
+</ul>
+
+<h2>Gear</h2>
+<p class="muted">Each card shows your own character wearing the item. One item fits in each slot: hat, face, outfit, back, held item, pet, and aura. Buying an item puts it on straight away.</p>
+<ul class="shop-grid">
+  {% for item in shop.accessories %}
+    <li class="shop-card rarity-{{ item.rarity }}{% if item.owned %} is-owned{% endif %}">
+      <div class="shop-preview">{{ figure(item.preview, "card") }}</div>
+      <h3>{{ item.name }}</h3>
+      <p class="shop-kind"><span class="rarity-tag">{{ item.rarity|capitalize }}</span> {{ item.slot|replace("hand", "held item") }}</p>
+      <p class="perk">{{ item.perk }}</p>
+      <div class="shop-buy">{{ buy_button(item) }}</div>
+    </li>
+  {% endfor %}
+</ul>
+
+<h2>Legendary · mystery box only</h2>
+<ul class="shop-grid">
+  {% for item in shop.box_only %}
+    <li class="shop-card rarity-{{ item.rarity }}{% if item.owned %} is-owned{% endif %}">
+      <div class="shop-preview">{{ figure(item.preview, "card") }}</div>
+      <h3>{{ item.name }}</h3>
+      <p class="shop-kind"><span class="rarity-tag">Legendary</span> {{ item.slot|replace("hand", "held item") }}</p>
+      <p class="perk">{{ item.perk }}</p>
+      <div class="shop-buy">{% if item.owned %}<span class="owned-label">{{ icon('check') }} Owned</span>{% else %}<span class="locked-label">🎁 {{ shop.odds[-1].weight }}% chance per box</span>{% endif %}</div>
+    </li>
+  {% endfor %}
+</ul>
+
+<h2>Themes</h2>
+<ul class="shop-grid">
+  {% for item in shop.themes %}
+    <li class="shop-card theme-card swatch-{{ item.key }}{% if item.owned %} is-owned{% endif %}">
+      <span class="shop-emoji" aria-hidden="true">{{ item.emoji }}</span>
+      <h3>{{ item.name }}</h3>
+      <p class="shop-kind">Theme</p>
+      <p class="fine">Changes the colours of every game page. Switch any time on your <a href="{{ url_for('avatar') }}">avatar page</a>.</p>
+      <div class="shop-buy">{{ buy_button(item) }}</div>
+    </li>
+  {% endfor %}
+</ul>
+<p class="fine">Coins are only earned by finishing tasks and quests. Nothing in the shop costs real money.</p>
+{% endblock %}

@@ -64,15 +64,35 @@ NEW_COLUMNS = [
 ]
 
 
-def _connect_postgres():
-    import psycopg
-    from psycopg.rows import dict_row
+_pool = None
 
-    # autocommit saves each statement at once, the way the SQLite code expects.
-    # prepare_threshold=None because Supabase's connection pooler cannot keep
-    # prepared statements between requests.
-    return psycopg.connect(config.DATABASE_URL, autocommit=True, prepare_threshold=None,
-                           row_factory=dict_row, connect_timeout=10)
+
+def _postgres_pool():
+    """Open PostgreSQL connections, kept and reused from one page load to the next.
+
+    Opening a new connection takes several trips to Supabase (encryption and
+    the password check), so reusing one makes every page after the first faster.
+    """
+    global _pool
+    if _pool is None:
+        from psycopg.rows import dict_row
+        from psycopg_pool import ConnectionPool
+
+        _pool = ConnectionPool(
+            config.DATABASE_URL,
+            min_size=1,
+            max_size=5,
+            # autocommit saves each statement at once, the way the SQLite code
+            # expects. prepare_threshold=None because Supabase's connection
+            # pooler cannot keep prepared statements between requests.
+            kwargs={"autocommit": True, "prepare_threshold": None,
+                    "row_factory": dict_row, "connect_timeout": 10},
+            # A connection left idle can be closed by Supabase. This quick check
+            # swaps it for a fresh one before a page uses it.
+            check=ConnectionPool.check_connection,
+            max_idle=300,
+        )
+    return _pool
 
 
 def _postgres_tables(connection):
@@ -112,24 +132,33 @@ def init_db():
 def _init_postgres():
     # schema.sql is written for SQLite. PostgreSQL numbers new rows with SERIAL
     # instead of AUTOINCREMENT, and everything else in the file is the same.
-    script = _read_schema().replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")
-    with _connect_postgres() as connection:
-        connection.execute(script)
-        for table, column, kind in NEW_COLUMNS:
-            connection.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {kind}")
-        connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users (email)")
-        # Supabase also offers every table in the public schema through its web
-        # API. Row level security with no rules closes that door to everyone.
-        # This app logs in as the tables' owner, so it can still read and write.
-        for table in _postgres_tables(connection):
-            connection.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+    statements = [_read_schema().replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")]
+    statements += [f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {kind};"
+                   for table, column, kind in NEW_COLUMNS]
+    statements.append("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users (email);")
+    # Supabase also offers every table in the public schema through its web
+    # API. Row level security with no rules closes that door to everyone.
+    # This app logs in as the tables' owner, so it can still read and write.
+    statements.append("""
+        DO $$
+        DECLARE name text;
+        BEGIN
+            FOR name IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity LOOP
+                EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', name);
+            END LOOP;
+        END $$;
+    """)
+    # Sent as one batch: each trip to Supabase takes time, and this runs every
+    # time Vercel starts the site.
+    with _postgres_pool().connection() as connection:
+        connection.execute("\n".join(statements))
 
 
 def get_db():
     """The database connection for this web request."""
     if "db" not in g:
         if POSTGRES:
-            g.db = _connect_postgres()
+            g.db = _postgres_pool().getconn()
         else:
             connection = sqlite3.connect(config.DATABASE_PATH)
             connection.row_factory = sqlite3.Row
@@ -141,7 +170,12 @@ def get_db():
 
 def close_db(_error=None):
     connection = g.pop("db", None)
-    if connection is not None:
+    if connection is None:
+        return
+    if POSTGRES:
+        # Back to the pool for the next page load, instead of closing it.
+        _postgres_pool().putconn(connection)
+    else:
         connection.close()
 
 

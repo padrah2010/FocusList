@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+{% from "_macros.html" import icon, csrf_field with context %}
+{% from "_avatar.html" import figure %}
+{# Plain accounts choose light, dark, or "system" (follow the device). The game design is always its own theme. #}
+<html lang="en"{% if user and not gamified %} data-theme="{{ color_mode }}"{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="csrf" content="{{ csrf }}">
+  <meta name="color-scheme" content="{% if gamified %}dark{% elif user and color_mode != 'system' %}{{ color_mode }}{% else %}light dark{% endif %}">
+  <meta name="theme-color" content="{% if gamified %}#1b1240{% else %}#f7f7f5{% endif %}">
+  <title>{% block title %}FocusList{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23222'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  {% if gamified %}
+    {# Free font from Google Fonts. If it cannot load, the page falls back to a system font. #}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap">
+  {% endif %}
+  <script>document.documentElement.classList.add("js");</script>
+  <link rel="stylesheet" href="{{ asset('css/base.css') }}">
+  {% block extra_css %}
+    {% if gamified %}
+      <link rel="stylesheet" href="{{ asset('css/game.css') }}">
+    {% else %}
+      <link rel="stylesheet" href="{{ asset('css/plain.css') }}">
+    {% endif %}
+  {% endblock %}
+  <script src="{{ asset('js/app.js') }}" defer></script>
+  {% block game_js %}{% if gamified %}<script src="{{ asset('js/game.js') }}" defer></script>{% endif %}{% endblock %}
+  {# Vercel Web Analytics: visitor and page-view counts, no cookies. Turn it on in the Vercel project's Analytics tab. #}
+  {% if on_vercel %}<script src="/_vercel/insights/script.js" defer></script>{% endif %}
+</head>
+<body class="{% block body_class %}{% if not user %}guest{% elif gamified %}game theme-{{ hud.theme }}{% else %}plain{% endif %}{% endblock %}" data-sound="{{ sound or '' }}" data-logged-in="{{ '1' if user else '0' }}">
+  {% include "_icons.html" %}
+  <a class="skip" href="#main">Skip to content</a>
+
+  {% block header %}{% if user %}
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="{{ url_for('tasks') }}"><span class="brand-mark">{{ icon('check') }}</span><span class="brand-name">FocusList</span></a>
+      {% set ep = request.endpoint %}
+      {% if gamified %}
+        {% set tabs = [("tasks", "list", "Tasks"), ("calendar_page", "calendar", "Calendar"), ("shop", "shop", "Shop"), ("leaderboard", "trophy", "Ranks"), ("report", "chart", "Report"), ("profile", "user", "Profile")] %}
+      {% else %}
+        {% set tabs = [("tasks", "list", "Tasks"), ("calendar_page", "calendar", "Calendar"), ("profile", "user", "Profile")] %}
+      {% endif %}
+      <nav class="nav" aria-label="Main">
+        {% for endpoint, glyph, label in tabs %}
+          <a href="{{ url_for(endpoint) }}" data-key="{{ loop.index }}" title="{{ label }} ({{ loop.index }})"
+             {% if ep == endpoint or (endpoint == 'profile' and ep == 'avatar') %}aria-current="page"{% endif %}>{{ icon(glyph) }}<span>{{ label }}</span></a>
+        {% endfor %}
+      </nav>
+      <div class="header-end">
+        {% if gamified and hud %}
+          <div class="hud-pills" aria-label="Your progress">
+            {% if hud.double_xp or hud.coin_rush %}
+              <a class="pill pill-boost" href="{{ url_for('shop') }}#powerups" title="Running today:{% if hud.double_xp %} Double XP{% endif %}{% if hud.coin_rush %} Coin rush{% endif %}">{% if hud.double_xp %}<span aria-hidden="true">⚡</span>{% endif %}{% if hud.coin_rush %}<span aria-hidden="true">💰</span>{% endif %}<span>x2</span><span class="sr-only"> boost running</span></a>
+            {% endif %}
+            <a class="pill pill-streak" href="{{ url_for('profile') }}" title="Current streak: {{ hud.streak }} day{{ '' if hud.streak == 1 else 's' }}"><span aria-hidden="true">🔥</span><span data-count="streak">{{ hud.streak }}</span><span class="sr-only"> day streak</span></a>
+            <a class="pill pill-coins" href="{{ url_for('shop') }}" title="Coins"><span aria-hidden="true">🪙</span><span data-count="coins" data-float>{{ hud.coins }}</span><span class="sr-only"> coins</span></a>
+            <a class="pill pill-level" href="{{ url_for('profile') }}" title="Level {{ hud.level }} · {{ hud.title }}"><span class="lv">Lv</span><span data-count="level">{{ hud.level }}</span></a>
+            <button type="button" id="mute" class="pill pill-icon" aria-pressed="false" title="Sound effects on (M)">
+              <span class="when-on">{{ icon('sound') }}</span><span class="when-off">{{ icon('mute') }}</span><span class="sr-only">Sound effects</span>
+            </button>
+          </div>
+        {% else %}
+          <form method="post" action="{{ url_for('set_mode') }}" class="mode-form">
+            {{ csrf_field() }}
+            <input type="hidden" name="next" value="{{ request.full_path }}">
+            <button class="icon-button" id="mode-toggle" type="submit" name="mode" value="{{ 'light' if color_mode == 'dark' else 'dark' }}" title="Light or dark (D)">
+              <span class="when-light">{{ icon('moon') }}</span><span class="when-dark">{{ icon('sun') }}</span><span class="sr-only">Switch light or dark</span>
+            </button>
+          </form>
+        {% endif %}
+        <a class="who" href="{{ url_for('profile') }}" title="Logged in as {{ user.username }}">{% if gamified and hud %}{{ figure(hud.look, "sm") }}{% endif %}<span class="who-name">{{ user.username }}</span></a>
+        <form method="post" action="{{ url_for('logout') }}" data-no-swap>
+          {{ csrf_field() }}
+          <button class="icon-button" type="submit" title="Log out">{{ icon('logout') }}<span class="sr-only">Log out</span></button>
+        </form>
+      </div>
+    </div>
+  </header>
+  {% endif %}{% endblock %}
+
+  <div id="reminders" class="reminders" hidden aria-live="polite"></div>
+
+  <main id="main" class="main">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <ul class="flashes" id="flash-data">
+          {% for kind, message in messages %}
+            <li data-kind="{{ kind }}">{{ message }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <span>FocusList · a school project</span>
+    {% if user %}<button type="button" class="link-button shortcuts-hint" data-open-shortcuts>{{ icon('keyboard') }} Keyboard shortcuts <kbd>?</kbd></button>{% endif %}
+  </footer>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+  <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title">
+    <form method="dialog" class="dialog-body">
+      <h2 id="confirm-title">Are you sure?</h2>
+      <p id="confirm-text"></p>
+      <div class="dialog-actions">
+        <button class="button secondary" value="cancel" type="submit">Cancel</button>
+        <button class="button danger" value="ok" type="submit" id="confirm-ok">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  {% if user %}
+  <dialog id="shortcuts-dialog" class="dialog" aria-labelledby="shortcuts-title">
+    <form method="dialog" class="dialog-body">
+      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <p class="muted">They work on every page, except while you are typing in a box.</p>
+      <dl class="shortcut-list">
+        <dt><kbd>N</kbd> or <kbd>/</kbd></dt><dd>New task (opens the task list if you are elsewhere)</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous or next day on Tasks, or month on Calendar</dd>
+        <dt><kbd>T</kbd></dt><dd>Back to today or this month</dd>
+        <dt><kbd>1</kbd>–<kbd>{{ 6 if gamified else 3 }}</kbd></dt><dd>Open a tab in the menu, left to right</dd>
+        {% if gamified %}<dt><kbd>M</kbd></dt><dd>Sound effects on or off</dd>
+        {% else %}<dt><kbd>D</kbd></dt><dd>Switch between light and dark</dd>{% endif %}
+        <dt><kbd>?</kbd></dt><dd>Show this list</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Close an editor or this box</dd>
+      </dl>
+      <div class="dialog-actions">
+        <button class="button" value="ok" type="submit">Got it</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
+</body>
+</html>

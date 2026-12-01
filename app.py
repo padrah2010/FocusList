@@ -382,6 +382,9 @@ def inject_page():
         "asset": _asset_url,
         "google_login": google_login.is_configured(),
         "mail_ready": mailer.is_configured(),
+        # Vercel sets VERCEL=1. Its visitor counter only exists on Vercel.
+        "on_vercel": bool(os.environ.get("VERCEL")),
+        "online_db": database.POSTGRES,
     }
 
 
